@@ -1,0 +1,17 @@
+# Колесо оружия. Удерживайте эту клавишу. Имя как в Unreal Engine.
+# Примеры: CapsLock, LeftAlt, RightAlt, LeftShift, LeftControl, Tab, Q, F, V
+wheel=CapsLock
+
+# Выбор оружия на колесе. Можно несколько строк select.
+# Примеры: SpaceBar, MiddleMouseButton, F, E, Enter, RightMouseButton
+# Не ставьте цифры 0-9: ими назначается оружие на колесе.
+select=SpaceBar
+select=MiddleMouseButton
+
+# Сколько слоёв показывать на колесе и в инвентаре. Только 1, 2, 3 или 4.
+# Другое значение колесо не примет и напишет об этом.
+# Назначения скрытых слоёв из сохранения не удаляются.
+layers=2
+
+# Подсказка клавиш на колесе. 1 — показать, 0 — убрать.
+hint=0
