@@ -1,43 +1,45 @@
 # TypeWeaponWheel
 
-Версия 1.0.
+Version 1.0.
 
-## Как пользоваться
+[Русская инструкция](README.ru.md)
 
-Так мод работает, пока `keys.txt` не меняли. Клавиши по умолчанию: **Caps Lock**, **пробел**, **средняя кнопка мыши**, цифры **0–9**.
+## How to use
 
-1. Один раз за заход открой инвентарь. Пока его не открывали, колесо не надевает оружие.
-2. Удерживай **Caps Lock**. Пока клавиша зажата, на экране колесо, персонаж продолжает идти. Отпусти **Caps Lock** — колесо закроется.
-3. Наведи курсор на оружие и нажми **пробел** или **среднюю кнопку мыши**. Оружие встанет в активный слот.
-4. Цифры **0–9** действуют, только пока колесо открыто. Курсор на оружии — цифра запоминает его. Курсор мимо оружия — та же цифра сразу берёт запомненное в руки.
-5. Если слоёв больше одного, слой меняют квадратные кнопки на колесе и прокрутка колеса мыши. В приложенном `keys.txt` слоёв два, подсказка клавиш на колесе выключена.
+This is how the mod works until you edit `keys.txt`. Default keys: **Caps Lock**, **Space**, **middle mouse button**, and the digits **0–9**.
 
-Папка мода копируется целиком в `ue4ss\Mods\` той установки Queen's Domain, куда ставится мод. Диск и имя пользователя могут быть любыми. Папку нужно оставить с именем `TypeWeaponWheel`: игра ищет настройки как `Mods\TypeWeaponWheel\keys.txt` рядом с файлом игры. Рядом с этой инструкцией должны лежать `keys.txt`, `locale.txt`, `enabled.txt`, `RmbWatch.exe` и папка `Scripts`. `RmbWatch.exe` мод запускает сам: без этого файла заливка кнопок правой кнопкой мыши не идёт. Программа только проверяет, зажата ли правая кнопка, и закрывается вскоре после выхода из игры.
+1. Open the inventory once per session. Until you do, the wheel cannot equip a weapon.
+2. Hold **Caps Lock**. The wheel stays on screen while the key is held, and the character keeps moving. Release **Caps Lock** and the wheel closes.
+3. Move the cursor onto a weapon and press **Space** or the **middle mouse button**. The weapon goes into the active slot.
+4. Digits **0–9** work only while the wheel is open. With the cursor on a weapon, the digit remembers it. With the cursor off a weapon, the same digit immediately equips the remembered weapon.
+5. When more than one layer is shown, the square buttons on the wheel and the mouse wheel change the layer. The included `keys.txt` uses two layers and hides the key hint on the wheel.
 
-В `ue4ss\Mods\mods.txt` нужна строка:
+Copy the whole mod folder into `ue4ss\Mods\` of the Queen's Domain install you want to mod. The drive and the Windows user name can be anything. Keep the folder name `TypeWeaponWheel`: the game looks for settings at `Mods\TypeWeaponWheel\keys.txt` next to the game executable. This folder should contain `keys.txt`, `locale.txt`, `enabled.txt`, `RmbWatch.exe`, and a `Scripts` folder beside this file. The mod starts `RmbWatch.exe` itself. Without that file, the right-mouse fill on the hold buttons does not run. The program only checks whether the right mouse button is held, and it exits shortly after you leave the game.
+
+`ue4ss\Mods\mods.txt` needs this line:
 
 ```
 TypeWeaponWheel : 1
 ```
 
-Поставь её после `BPModLoaderMod`. В `enabled.txt` уже записана единица.
+Put it after `BPModLoaderMod`. `enabled.txt` already contains `1`.
 
-Игра читает `keys.txt` один раз, при запуске. Полностью закрой Queen's Domain, поправь файл, потом запусти игру снова.
+The game reads `keys.txt` once, at startup. Quit Queen's Domain completely, edit the file, then start the game again.
 
-## Клавиши
+## Keys
 
-Файл `keys.txt` лежит в этой же папке мода, рядом с `README.md`. Его и нужно редактировать. Путь зависит только от того, где установлена игра, например:
+`keys.txt` is in this same mod folder, next to `README.md`. That is the file to edit. The path depends only on where the game is installed, for example:
 
-`<папка Steam>\steamapps\common\QueensDomain\QueensDomain\Binaries\Win64\ue4ss\Mods\TypeWeaponWheel\keys.txt`
+`<Steam folder>\steamapps\common\QueensDomain\QueensDomain\Binaries\Win64\ue4ss\Mods\TypeWeaponWheel\keys.txt`
 
-Меняй строки `wheel` и `select`. Строки с `#` игра не читает.
+Change the `wheel` and `select` lines. Lines that start with `#` are ignored.
 
-- `wheel` — клавиша, которую нужно удерживать, чтобы открыть колесо. По умолчанию `CapsLock`.
-- `select` — клавиша, которой берётся оружие под курсором, пока колесо открыто. Таких строк может быть несколько. По умолчанию `SpaceBar` и `MiddleMouseButton`.
+- `wheel` is the key you hold to open the wheel. The default is `CapsLock`.
+- `select` is the key that takes the weapon under the cursor while the wheel is open. You can have more than one of these lines. The defaults are `SpaceBar` and `MiddleMouseButton`.
 
-Имя пишется слитно, без пробелов и без кавычек.
+Write the name as one word, with no spaces and no quotes.
 
-Пример: колесо на левый Alt, выбор оружия на F и на среднюю кнопку мыши.
+Example: open the wheel with Left Alt, and select a weapon with F or the middle mouse button.
 
 ```
 wheel=LeftAlt
@@ -45,66 +47,66 @@ select=F
 select=MiddleMouseButton
 ```
 
-Частые имена:
+Common names:
 
-| Что нажать | Что написать |
+| Key | Write this |
 | --- | --- |
 | Caps Lock | `CapsLock` |
-| Пробел | `SpaceBar` |
-| Средняя кнопка мыши | `MiddleMouseButton` |
-| Правая кнопка мыши | `RightMouseButton` |
-| Левый Alt | `LeftAlt` |
-| Правый Alt | `RightAlt` |
-| Левый Shift | `LeftShift` |
-| Правый Shift | `RightShift` |
-| Левый Ctrl | `LeftControl` |
-| Правый Ctrl | `RightControl` |
+| Space | `SpaceBar` |
+| Middle mouse button | `MiddleMouseButton` |
+| Right mouse button | `RightMouseButton` |
+| Left Alt | `LeftAlt` |
+| Right Alt | `RightAlt` |
+| Left Shift | `LeftShift` |
+| Right Shift | `RightShift` |
+| Left Ctrl | `LeftControl` |
+| Right Ctrl | `RightControl` |
 | Tab | `Tab` |
 | Enter | `Enter` |
-| Буква | сама буква, например `F` или `Q` |
+| A letter | the letter itself, for example `F` or `Q` |
 | F1–F12 | `F1`, `F2`, … |
 
-Цифры `0`–`9` не ставь на `wheel` и `select`. На открытом колесе ими назначается оружие и вызывается уже назначенное.
+Do not put digits `0`–`9` on `wheel` or `select`. On the open wheel those digits assign a weapon and call one that is already assigned.
 
-- `layers` — сколько слоёв показывать, целое число от 1 до 4. Если строки нет, слоёв четыре.
-- `hint` — подсказка клавиши выбора на колесе. `1` показывает её, `0` убирает. Если строки нет, подсказка включена.
+- `layers` is how many layers to show, a whole number from 1 to 4. If the line is missing, there are four layers.
+- `hint` is the select-key hint on the wheel. `1` shows it, `0` hides it. If the line is missing, the hint is on.
 
-Другое значение `layers` колесо не применяет. При открытии оно пишет «укажите количество слоев от 1 до 4» на языке игры и оставляет прежнее допустимое число, а если его ещё не было — четыре. Назначения слоёв, которые из-за этого не видны, остаются в сохранении мода.
+Any other `layers` value is not applied. When the wheel opens it shows “set the layer count from 1 to 4” in the game's language and keeps the previous valid count, or four if there was none yet. Layer assignments that are hidden because of this stay in the mod's save.
 
-Кнопок слоёв на колесе столько же, сколько принято в `layers`. Если слоёв один, номер слоя в центре колеса и квадратные кнопки слоёв не показываются. Имена трёх слотов оружия на колесе остаются. В панели инвентаря строк «Слой» столько же, сколько в `layers`, даже когда слой один.
+The wheel shows as many layer buttons as `layers` accepts. With one layer, the layer number in the center of the wheel and the square layer buttons are hidden. The three weapon-slot names on the wheel stay. The inventory panel still has as many “Layer” rows as `layers`, including when there is only one.
 
-Если `keys.txt` удалить, мод запустится с Caps Lock, пробелом и средней кнопкой мыши. Чтобы снова настроить клавиши, верни файл в папку мода.
+If you delete `keys.txt`, the mod starts with Caps Lock, Space, and the middle mouse button. To configure the keys again, put the file back in the mod folder.
 
-## Слои и цифры
+## Layers and digits
 
-Назначения слоёв и цифр на колесе пишутся отдельно у каждого пользователя Windows, не в папку мода:
+Layer assignments and digit bindings are stored per Windows user, not in the mod folder:
 
 `%LOCALAPPDATA%\QueensDomain\Saved\TypeWeaponWheel\`
 
-Этот путь можно вставить в адресную строку проводника. Окно в инвентаре стоит справа и ниже верхнего края, его положение не настраивается.
+You can paste that path into File Explorer. The inventory window sits on the right, below the top edge. Its position is not configurable.
 
-Если в `layers` стоит 2, а в `layers.txt` оружие назначено на слой 3 или 4, эти строки не показываются и не стираются. Когда число слоёв снова станет достаточным и игра будет запущена заново, назначения вернутся на колесо.
+If `layers` is 2 and `layers.txt` assigns a weapon to layer 3 or 4, those lines are hidden and are not deleted. When the layer count is high enough again and the game is restarted, those assignments return to the wheel.
 
-## Панель в инвентаре
+## Inventory panel
 
-Панель открывается, когда в инвентаре выбрано оружие. Кнопка слоя назначает это оружие на слой. Медным цветом заливается только тот слой, на котором уже стоит открытое оружие. Остальные слои тёмные, даже если на них лежит другое оружие.
+The panel opens when a weapon is selected in the inventory. A layer button assigns that weapon to the layer. Only the layer that already holds the open weapon is filled with the copper color. The other layers stay dark, even if another weapon is on them.
 
-- **Убрать** срабатывает обычным щелчком. Снимает открытое оружие со слоя и с цифр `0`–`9`. Другое оружие не трогает.
-- **Очистить слой** снимает со слоя всё оружие, которое на нём было, и цифры `0`–`9`, назначенные на это оружие. Другие слои не трогает.
-- **Полный сброс** стирает все назначения слоёв, в том числе скрытые слои 3 и 4, и все цифры `0`–`9`.
+- **Remove** works on a normal click. It takes the open weapon off its layer and off digits `0`–`9`. It does not touch other weapons.
+- **Clear layer** takes every weapon off that layer, and clears digits `0`–`9` that were bound to those weapons. It does not touch other layers.
+- **Reset all** clears every layer assignment, including hidden layers 3 and 4, and every digit `0`–`9`.
 
-«Очистить слой» и «Полный сброс» не срабатывают от короткого щелчка. Кнопку нужно удерживать 1,5 секунды: внутри неё растёт оранжевая заливка. Если отпустить раньше, заливка пропадает и ничего не стирается.
+**Clear layer** and **Reset all** do not run on a short click. Hold the button for 1.5 seconds: an orange fill grows inside it. Release early and the fill disappears without clearing anything.
 
-Правой кнопкой зажми один раз и держи, пока заливка не дойдёт до конца. Левой заливку начинает второе нажатие: первое только выделяет кнопку, удерживать нужно следующее.
+Hold the right mouse button once and keep holding until the fill finishes. With the left mouse button, the fill starts on the second press: the first press only highlights the button, and you hold the next one.
 
-## Язык
+## Language
 
-Надписи мода лежат в `locale.txt` рядом с `keys.txt`. Этот файл можно править, `main.lua` для перевода не нужен. Названий оружия в нём нет: их даёт игра.
+The mod's labels are in `locale.txt` next to `keys.txt`. You can edit that file. Weapon names are not in it: the game supplies those, and `main.lua` is not part of the translation.
 
-Культуры, для которых в Queen's Domain есть текст самой игры: `en`, `de`, `fr`, `es-419`, `ja`, `pt-BR`, `ru`, `zh-Hans`. Они записаны в локализации игры. `en-US-POSIX` — тот же английский текст, для него берётся раздел `[en]`. Код вроде `ru-RU` или `en-US` берёт перевод родительского языка. Пока культура не прочитана, надписи остаются русскими.
+Queen's Domain itself has text for these cultures: `en`, `de`, `fr`, `es-419`, `ja`, `pt-BR`, `ru`, `zh-Hans`. `en-US-POSIX` is the same English text, so the mod uses the `[en]` section. A code such as `ru-RU` or `en-US` uses the parent language. Until the culture has been read, the labels stay in Russian.
 
-Мод смотрит культуру, когда открывается колесо или панель в инвентаре. `keys.txt` по-прежнему читается один раз, при запуске игры. Если сама игра меняет язык только после полного перезапуска, мод переходит на него после того же перезапуска.
+The mod reads the culture when the wheel or the inventory panel opens. `keys.txt` is still read once, when the game starts. If the game itself changes language only after a full restart, the mod switches after that same restart.
 
-## Экипировка с колеса
+## Equipping from the wheel
 
-Оружие с колеса ставится в активный слот через меню инвентаря. Сразу после загрузки сейва, пока инвентарь ни разу не открывали, этого меню нет, и смена с колеса не срабатывает. Скрытое меню, которым мод только собирает список оружия, для экипировки не используется. Открой инвентарь один раз за заход, потом колесо сможет менять оружие в активном слоте.
+A weapon chosen on the wheel is placed in the active slot through the inventory menu. Right after a save loads, before the inventory has been opened once, that menu does not exist and a change from the wheel does nothing. The hidden menu the mod uses only to build the weapon list is not used for equipping. Open the inventory once per session, and the wheel can then change the weapon in the active slot.
