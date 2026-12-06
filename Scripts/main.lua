@@ -313,15 +313,28 @@ local function px(value)
 end
 
 local function layersPath()
-    local base = os.getenv("LOCALAPPDATA")
-    if base == nil or base == "" then
-        return nil
+    if type(uiState.dataRoot) ~= "string" then
+        local source = nil
+        pcall(function()
+            local info = debug.getinfo(1, "S")
+            source = info.source
+        end)
+        local root = nil
+        if type(source) == "string" then
+            if source:sub(1, 1) == "@" then
+                source = source:sub(2)
+            end
+            root = source:match("^(.*[\\/])Scripts[\\/][^\\/]+$")
+        end
+        if root == nil then
+            root = "Mods\\TypeWeaponWheel\\"
+        end
+        uiState.dataRoot = root
     end
-    return base .. "\\QueensDomain\\Saved\\TypeWeaponWheel\\layers.txt"
+    return uiState.dataRoot .. "layers.txt"
 end
 
 local saveQueue = {}
-local saveDirReady = false
 
 local function enqueueSave(path, content)
     saveQueue[#saveQueue + 1] = { path = path, content = content }
@@ -329,35 +342,52 @@ end
 
 local function flushSave(job)
     local file = io.open(job.path, "w")
-    if file == nil and not saveDirReady and os.execute ~= nil then
-        local dir = job.path:match("^(.*)\\[^\\]+$")
-        if dir ~= nil then
-            os.execute('cmd /c if not exist "' .. dir .. '" mkdir "' .. dir .. '"')
-        end
-        file = io.open(job.path, "w")
-    end
     if file == nil then
+        if uiState.saveFailed ~= job.path then
+            uiState.saveFailed = job.path
+            log("could not write " .. tostring(job.path))
+        end
         return
     end
     file:write(job.content)
     file:close()
-    saveDirReady = true
+end
+
+local function readSaved(name)
+    local path = layersPath()
+    if path == nil then
+        return nil
+    end
+    path = path:gsub("layers%.txt$", name)
+    local file = io.open(path, "r")
+    local legacy = false
+    if file == nil then
+        local base = os.getenv("LOCALAPPDATA")
+        if type(base) == "string" and base ~= "" then
+            file = io.open(base .. "\\QueensDomain\\Saved\\TypeWeaponWheel\\" .. name, "r")
+            legacy = file ~= nil
+        end
+    end
+    if file == nil then
+        return nil
+    end
+    local content = file:read("*a")
+    file:close()
+    if type(content) ~= "string" then
+        content = ""
+    end
+    if legacy then
+        enqueueSave(path, content)
+    end
+    return content
 end
 
 local function pumpSaves()
     local job = table.remove(saveQueue, 1)
-    if job ~= nil then
-        pcall(flushSave, job)
-    end
-    local layers = layersPath()
-    if layers == nil then
+    if job == nil then
         return
     end
-    local alive = io.open(layers:gsub("layers%.txt$", "alive.txt"), "w")
-    if alive ~= nil then
-        alive:write("1")
-        alive:close()
-    end
+    pcall(flushSave, job)
 end
 
 local function loadConfig()
@@ -450,15 +480,11 @@ if LoopAsync ~= nil then
 end
 
 local function loadAssignments()
-    local path = layersPath()
-    if path == nil then
+    local content = readSaved("layers.txt")
+    if content == nil then
         return
     end
-    local file = io.open(path, "r")
-    if file == nil then
-        return
-    end
-    for line in file:lines() do
+    for line in content:gmatch("[^\r\n]+") do
         local layer, key, className, fname = line:match("^(%d)\t([^\t]+)\t([^\t]*)\t([^\t]*)$")
         if layer == nil then
             layer, key = line:match("^(%d)\t([^\t]+)$")
@@ -471,7 +497,6 @@ local function loadAssignments()
             end
         end
     end
-    file:close()
 end
 
 local function saveAssignments()
@@ -503,15 +528,11 @@ local function hotkeyPath()
 end
 
 local function loadHotkeys()
-    local path = hotkeyPath()
-    if path == nil then
+    local content = readSaved("hotkeys.txt")
+    if content == nil then
         return
     end
-    local file = io.open(path, "r")
-    if file == nil then
-        return
-    end
-    for line in file:lines() do
+    for line in content:gmatch("[^\r\n]+") do
         local digit, key, className, fname = line:match("^(%d)\t([^\t]+)\t([^\t]*)\t([^\t]*)$")
         if digit == nil then
             digit, key = line:match("^(%d)\t([^\t]+)$")
@@ -523,7 +544,6 @@ local function loadHotkeys()
             end
         end
     end
-    file:close()
 end
 
 local function saveHotkeys()
@@ -1117,16 +1137,53 @@ local function pressKey(controller, keyName)
 end
 
 local function findMenu()
-    if valid(lastMenu) then
+    local hidden = uiState.hiddenMenu
+    local function skip(menu)
+        if not valid(menu) then
+            return true
+        end
+        if not valid(hidden) then
+            return false
+        end
+        local left, right = nil, nil
+        pcall(function()
+            left = menu:GetAddress()
+        end)
+        pcall(function()
+            right = hidden:GetAddress()
+        end)
+        return left ~= nil and left == right
+    end
+    if not skip(uiState.sessionMenu) then
+        return uiState.sessionMenu
+    end
+    if type(uiState.menuPath) == "string" then
+        local found = nil
+        pcall(function()
+            found = StaticFindObject(uiState.menuPath)
+        end)
+        if not skip(found) then
+            uiState.sessionMenu = found
+            return found
+        end
+    end
+    if not skip(lastMenu) then
         return lastMenu
     end
     local list = FindAllOf("GameMenu_C")
-    if list == nil then
+    if type(list) ~= "table" then
         return nil
     end
-    for _, menu in ipairs(list) do
-        if valid(menu) then
-            return menu
+    for _, menu in pairs(list) do
+        if not skip(menu) and uiState.sessionAddress ~= nil then
+            local address = nil
+            pcall(function()
+                address = menu:GetAddress()
+            end)
+            if address == uiState.sessionAddress then
+                uiState.sessionMenu = menu
+                return menu
+            end
         end
     end
     return nil
@@ -1567,29 +1624,6 @@ local function pollButtons(entries, ready)
         return nil
     end
     local hovered = nil
-    local now = os.clock()
-    if uiState.rightAtRead == nil or now - uiState.rightAtRead >= 0.02 then
-        uiState.rightAtRead = now
-        local layers = layersPath()
-        if layers ~= nil then
-            local handle = io.open(layers:gsub("layers%.txt$", "rmb.txt"), "r")
-            if handle ~= nil then
-                local text = handle:read(1)
-                handle:close()
-                uiState.rightDown = text == "1"
-            end
-        end
-    end
-    local rightDown = uiState.rightDown == true
-    local function keyHeld(controller, name)
-        if not valid(controller) then
-            return false
-        end
-        local ok, held = pcall(function()
-            return controller:IsInputKeyDown({ KeyName = FName(name) })
-        end)
-        return ok and held == true
-    end
     for _, entry in ipairs(entries) do
         if valid(entry.widget) then
             local pressed, over = false, false
@@ -1605,12 +1639,6 @@ local function pollButtons(entries, ready)
             end
             if entry.holdSeconds ~= nil then
                 local down = pressed
-                if over and keyHeld(uiState.pc, "LeftMouseButton") then
-                    down = true
-                end
-                if over and (rightDown or keyHeld(uiState.pc, "RightMouseButton")) then
-                    down = true
-                end
                 local fraction = 0
                 if down then
                     if entry.holdStart == nil then
@@ -2372,6 +2400,11 @@ local function closeWheel(controller, player)
     slowed = false
     pendingSelect = nil
     allowJump(player, controller)
+    uiState.cursorHold = nil
+    uiState.cursorGuard = nil
+    uiState.cursorCenter = nil
+    uiState.cursorPixels = nil
+    uiState.cursorOpen = nil
     if valid(controller) then
         restoreGameInput(controller)
     end
@@ -3029,6 +3062,38 @@ local function openWheel(hud, player, controller)
     setCursor(controller, true)
     if buildWheel(hud, player) then
         setWheelInput(controller, wheel.root)
+        uiState.cursorOpen = mousePoint(hud)
+        local placed = false
+        local okRead, errRead = pcall(function()
+            local layout = lib("/Script/UMG.Default__WidgetLayoutLibrary")
+            local size = layout:GetViewportSize(hud)
+            local scale = layout:GetViewportScale(hud)
+            if type(scale) ~= "number" or scale <= 0 then
+                scale = 1
+            end
+            uiState.cursorCenter = { X = (size.X * 0.5) / scale, Y = (size.Y * 0.5) / scale }
+            uiState.cursorPixels = { X = math.floor(size.X * 0.5), Y = math.floor(size.Y * 0.5) }
+            uiState.cursorHold = true
+            uiState.cursorFrames = 0
+            placed = true
+        end)
+        if not okRead and uiState.cursorErr ~= true then
+            uiState.cursorErr = true
+            log("cursor size " .. tostring(errRead))
+        end
+        if placed and uiState.cursorPixels ~= nil then
+            local ok, err = pcall(function()
+                controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
+            end)
+            if not ok and uiState.cursorErr ~= true then
+                uiState.cursorErr = true
+                log("SetMouseLocation " .. tostring(err))
+            end
+            if uiState.cursorLogged ~= true then
+                uiState.cursorLogged = true
+                log("cursor center " .. tostring(uiState.cursorPixels.X) .. "x" .. tostring(uiState.cursorPixels.Y))
+            end
+        end
         blockJump(player, controller)
     else
         closeWheel(controller, player)
@@ -3068,8 +3133,40 @@ local function updateWheel(hud, player, controller)
     local hovered = pollButtons(wheel.buttons, true)
     pollButtons(wheel.layerButtons, true)
     local under = weaponUnderCursor(hud)
+    if uiState.cursorHold == true then
+        local point = mousePoint(hud)
+        local center = uiState.cursorCenter
+        local atCenter = false
+        if point ~= nil and center ~= nil then
+            local dx = point.X - center.X
+            local dy = point.Y - center.Y
+            atCenter = (dx * dx + dy * dy) <= (36 * 36)
+        end
+        uiState.cursorFrames = (uiState.cursorFrames or 0) + 1
+        local openAt = uiState.cursorOpen
+        local moved = false
+        if point ~= nil and openAt ~= nil and type(openAt.X) == "number" then
+            local dx = point.X - openAt.X
+            local dy = point.Y - openAt.Y
+            moved = (dx * dx + dy * dy) > (36 * 36)
+        end
+        if atCenter or (moved and uiState.cursorFrames > 6) or uiState.cursorFrames > 8 then
+            uiState.cursorHold = nil
+        else
+            under = nil
+            if uiState.cursorPixels ~= nil then
+                local ok, err = pcall(function()
+                    controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
+                end)
+                if not ok and uiState.cursorErr ~= true then
+                    uiState.cursorErr = true
+                    log("SetMouseLocation " .. tostring(err))
+                end
+            end
+        end
+    end
     local shown = under
-    if shown == nil or shown.item == nil then
+    if (shown == nil or shown.item == nil) and uiState.cursorHold ~= true then
         shown = hovered
     end
     if shown ~= nil and shown.item ~= nil then
@@ -3121,9 +3218,6 @@ local function updateWheel(hud, player, controller)
     if choosing then
         local now = os.clock()
         local target = under
-        if (target == nil or target.item == nil) and hovered ~= nil then
-            target = hovered
-        end
         if target ~= nil and target.item ~= nil then
             if now - lastSelectAt >= 0.3 then
                 lastSelectAt = now
@@ -3137,9 +3231,6 @@ local function updateWheel(hud, player, controller)
     local digit = digitPressed(controller)
     if digit ~= nil then
         local target = under
-        if (target == nil or target.item == nil) and hovered ~= nil then
-            target = hovered
-        end
         if target ~= nil and target.item ~= nil then
             assignHotkey(digit, target.item)
             statusText = digit .. " — " .. displayName(target.item)
@@ -3432,6 +3523,25 @@ local function onMenuTick(context)
         return
     end
     lastMenu = menu
+    if menuShown(menu) then
+        local address = nil
+        pcall(function()
+            address = menu:GetAddress()
+        end)
+        if address ~= nil and address ~= uiState.sessionAddress then
+            uiState.sessionMenu = menu
+            uiState.sessionAddress = address
+            uiState.menuPinned = nil
+            pcall(function()
+                local full = menu:GetFullName()
+                local path = nil
+                if type(full) == "string" then
+                    path = full:match("^%S+ (.+)$")
+                end
+                uiState.menuPath = path or full
+            end)
+        end
+    end
     pcall(function()
         local controller = menu:GetOwningPlayer()
         if valid(controller) then
@@ -3552,6 +3662,7 @@ local function createHiddenMenu(controller)
     pcall(function()
         widget:SetVisibility(1)
     end)
+    uiState.hiddenMenu = widget
     return widget
 end
 
@@ -3572,6 +3683,9 @@ local function warmWheel(player, controller)
         return
     end
     local menu = findMenu()
+    if not valid(menu) and valid(uiState.hiddenMenu) then
+        menu = uiState.hiddenMenu
+    end
     if not valid(menu) then
         menu = createHiddenMenu(controller)
         if valid(menu) then
@@ -3626,6 +3740,77 @@ local function onHudTick(context)
         end
         return
     end
+    uiState.pc = controller
+    if valid(uiState.sessionMenu) and uiState.menuPinned ~= uiState.sessionAddress then
+        local menu = uiState.sessionMenu
+        local address = uiState.sessionAddress
+        local kept = false
+        local ok, err = pcall(function()
+            local class = lib("/Script/UMG.CanvasPanel")
+            if class == nil then
+                error("no canvas class")
+            end
+            local pin = nil
+            local flags = 192
+            if EObjectFlags ~= nil and type(EObjectFlags.RF_MarkAsRootSet) == "number" then
+                local transient = EObjectFlags.RF_Transient
+                if type(transient) ~= "number" then
+                    transient = 64
+                end
+                flags = transient + EObjectFlags.RF_MarkAsRootSet
+            end
+            local built, buildErr = pcall(function()
+                pin = StaticConstructObject(class, menu, FName("TypeWheelMenuKeep" .. tostring(address)), flags)
+            end)
+            if not built or not valid(pin) then
+                pin = construct(menu, "/Script/UMG.CanvasPanel")
+                if not valid(pin) then
+                    error(tostring(buildErr or "pin was not created"))
+                end
+            end
+            local outerOk = false
+            pcall(function()
+                outerOk = pin:GetOuter():GetAddress() == address
+            end)
+            if not outerOk then
+                error("pin is not attached to the inventory menu")
+            end
+            local rooted = false
+            if EInternalObjectFlags ~= nil and type(EInternalObjectFlags.RootSet) == "number" then
+                pcall(function()
+                    rooted = pin:HasAnyInternalFlags(EInternalObjectFlags.RootSet) == true
+                end)
+            end
+            if not rooted then
+                pin:SetVisibility(1)
+                pcall(function()
+                    pin:SetRenderOpacity(0)
+                end)
+                canvasSlot(hud.WidgetTree.RootWidget, pin, 0, 0, 1, 1, 0, 0, 0)
+                pcall(function()
+                    outerOk = pin:GetOuter():GetAddress() == address
+                end)
+                if not outerOk then
+                    error("hud slot detached the inventory menu")
+                end
+            end
+            uiState.menuPin = pin
+            kept = true
+        end)
+        if kept then
+            uiState.menuPinned = address
+            if uiState.menuKept ~= true then
+                uiState.menuKept = true
+                log("inventory menu kept")
+            end
+        elseif uiState.menuKeepFailed ~= true then
+            uiState.menuKeepTries = (uiState.menuKeepTries or 0) + 1
+            if uiState.menuKeepTries >= 20 then
+                uiState.menuKeepFailed = true
+                log("inventory menu was not kept " .. tostring(err))
+            end
+        end
+    end
     warmWheel(player, controller)
     if panel ~= nil or panelRequest ~= nil then
         followInspect(findMenu())
@@ -3662,6 +3847,19 @@ local function restoreIfSlow(context)
     destroyPanel()
     destroyWheel()
     lastMenu = nil
+    uiState.sessionMenu = nil
+    uiState.sessionAddress = nil
+    uiState.menuPath = nil
+    uiState.menuPinned = nil
+    uiState.pinnedAddress = nil
+    uiState.hiddenMenu = nil
+    uiState.cursorGuard = nil
+    uiState.cursorCenter = nil
+    pcall(function()
+        if valid(uiState.menuPin) then
+            uiState.menuPin.DestinationObject = nil
+        end
+    end)
     press = nil
     panelRequest = nil
     fontSource = nil
@@ -3669,7 +3867,7 @@ local function restoreIfSlow(context)
 end
 
 local bound = {}
-local function bind(path, fn)
+local function bind(path, fn, post)
     if bound[path] then
         return
     end
@@ -3679,12 +3877,22 @@ local function bind(path, fn)
         return
     end
     local ok, err = pcall(function()
-        RegisterHook(path, function(...)
+        local pre = function(...)
             local ran, why = pcall(fn, ...)
             if not ran then
                 log(path .. " " .. tostring(why))
             end
-        end)
+        end
+        if post == nil then
+            RegisterHook(path, pre)
+        else
+            RegisterHook(path, pre, function(...)
+                local ran, why = pcall(post, ...)
+                if not ran then
+                    log(path .. " post " .. tostring(why))
+                end
+            end)
+        end
     end)
     bound[path] = true
     if ok then
@@ -3725,7 +3933,18 @@ local function onInspectClose()
 end
 
 local function bindHooks()
-    bind("/Game/UI/HUD/FS_PlayerHUD.FS_PlayerHUD_C:Tick", onHudTick)
+    bind("/Game/UI/HUD/FS_PlayerHUD.FS_PlayerHUD_C:Tick", onHudTick, function()
+        if uiState.cursorHold ~= true or uiState.cursorPixels == nil or wheel == nil then
+            return
+        end
+        local controller = uiState.pc
+        if not valid(controller) then
+            return
+        end
+        pcall(function()
+            controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
+        end)
+    end)
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:Tick", onMenuTick)
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:OpenEquipItemMenu", onOpenEquip)
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:CloseItemActionMenu", onInspectClose)
@@ -3777,64 +3996,15 @@ end
 loadAssignments()
 loadHotkeys()
 loadConfig()
-local typesFile = layersPath()
-if typesFile ~= nil then
-    local typeFile = io.open(typesFile:gsub("layers.txt", "types.txt"), "r")
-    if typeFile ~= nil then
-        for line in typeFile:lines() do
-            local typeId, key = line:match("^(%a+)\t(.+)$")
-            if typeId ~= nil and key ~= nil then
-                savedTypes[key] = typeId
-            end
+local typesContent = readSaved("types.txt")
+if typesContent ~= nil then
+    for line in typesContent:gmatch("[^\r\n]+") do
+        local typeId, key = line:match("^(%a+)\t(.+)$")
+        if typeId ~= nil and key ~= nil then
+            savedTypes[key] = typeId
         end
-        typeFile:close()
     end
 end
-pcall(function()
-    local layers = layersPath()
-    if layers == nil or os.execute == nil then
-        return
-    end
-    local dir = layers:match("^(.*)\\[^\\]+$")
-    local source = debug.getinfo(1, "S").source
-    if type(dir) ~= "string" or type(source) ~= "string" then
-        return
-    end
-    if source:sub(1, 1) == "@" then
-        source = source:sub(2)
-    end
-    local root = source:match("^(.*[\\/])Scripts[\\/][^\\/]+$")
-    if root == nil then
-        return
-    end
-    local exe = root .. "RmbWatch.exe"
-    local probe = io.open(exe, "rb")
-    if probe == nil then
-        log("right button watch missing")
-        return
-    end
-    probe:close()
-    os.execute('cmd /c if not exist "' .. dir .. '" mkdir "' .. dir .. '"')
-    local alive = io.open(dir .. "\\alive.txt", "w")
-    if alive ~= nil then
-        alive:write("1")
-        alive:close()
-    end
-    local flag = io.open(dir .. "\\rmb.txt", "w")
-    if flag ~= nil then
-        flag:write("0")
-        flag:close()
-    end
-    local vbsPath = dir .. "\\startwatch.vbs"
-    local vbs = io.open(vbsPath, "w")
-    if vbs == nil then
-        return
-    end
-    vbs:write('CreateObject("Wscript.Shell").Run """' .. exe .. '"" ""' .. dir .. '""", 0, False\r\n')
-    vbs:close()
-    os.execute('wscript //B //Nologo "' .. vbsPath .. '"')
-    log("right button watch")
-end)
 if RegisterInitGameStatePostHook ~= nil then
     RegisterInitGameStatePostHook(function()
         restoreIfSlow(nil)

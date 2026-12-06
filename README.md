@@ -14,7 +14,7 @@ This is how the mod works until you edit `keys.txt`. Default keys: **Caps Lock**
 4. Digits **0–9** work only while the wheel is open. With the cursor on a weapon, the digit remembers it. With the cursor off a weapon, the same digit immediately equips the remembered weapon.
 5. When more than one layer is shown, the square buttons on the wheel and the mouse wheel change the layer. The included `keys.txt` uses two layers and hides the key hint on the wheel.
 
-Copy the whole mod folder into `ue4ss\Mods\` of the Queen's Domain install you want to mod. The drive and the Windows user name can be anything. Keep the folder name `TypeWeaponWheel`: the game looks for settings at `Mods\TypeWeaponWheel\keys.txt` next to the game executable. This folder should contain `keys.txt`, `locale.txt`, `enabled.txt`, `RmbWatch.exe`, and a `Scripts` folder beside this file. The mod starts `RmbWatch.exe` itself. Without that file, the right-mouse fill on the hold buttons does not run. The program only checks whether the right mouse button is held, and it exits shortly after you leave the game.
+Copy the whole mod folder into `ue4ss\Mods\` of the Queen's Domain install you want to mod. The drive and the Windows user name can be anything. Keep the folder name `TypeWeaponWheel`: the game looks for settings at `Mods\TypeWeaponWheel\keys.txt` next to the game executable. This folder should contain `keys.txt`, `locale.txt`, `enabled.txt`, and a `Scripts` folder beside this file.
 
 `ue4ss\Mods\mods.txt` needs this line:
 
@@ -79,11 +79,9 @@ If you delete `keys.txt`, the mod starts with Caps Lock, Space, and the middle m
 
 ## Layers and digits
 
-Layer assignments and digit bindings are stored per Windows user, not in the mod folder:
+Layer assignments and digit bindings are stored in the mod folder, next to `keys.txt`: `layers.txt` and `hotkeys.txt`. The mod does not open a command window and does not write under `%LOCALAPPDATA%`. If those files already exist in `%LOCALAPPDATA%\QueensDomain\Saved\TypeWeaponWheel\`, they are copied into the mod folder the first time the game starts.
 
-`%LOCALAPPDATA%\QueensDomain\Saved\TypeWeaponWheel\`
-
-You can paste that path into File Explorer. The inventory window sits on the right, below the top edge. Its position is not configurable.
+The inventory window sits on the right, below the top edge. Its position is not configurable.
 
 If `layers` is 2 and `layers.txt` assigns a weapon to layer 3 or 4, those lines are hidden and are not deleted. When the layer count is high enough again and the game is restarted, those assignments return to the wheel.
 
@@ -97,7 +95,7 @@ The panel opens when a weapon is selected in the inventory. A layer button assig
 
 **Clear layer** and **Reset all** do not run on a short click. Hold the button for 1.5 seconds: an orange fill grows inside it. Release early and the fill disappears without clearing anything.
 
-Hold the right mouse button once and keep holding until the fill finishes. With the left mouse button, the fill starts on the second press: the first press only highlights the button, and you hold the next one.
+The fill starts on the second left click: the first click only highlights the button, and you hold the next one.
 
 ## Language
 
