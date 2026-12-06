@@ -527,15 +527,123 @@ local function hotkeyPath()
     return path:gsub("layers%.txt$", "hotkeys.txt")
 end
 
+-- Gamepad buttons that act like digits while the wheel is open. Start/Back open game menus,
+-- R3/L3 drive the selection and the D-pad switches layers, so they are not here.
+-- Icons follow the game's ButtonIconStyle (Xbox / PlayStation / Switch) from IconStylePref.
+local PAD_HOTKEYS = {
+    { id = "A", key = "Gamepad_FaceButton_Bottom" },
+    { id = "B", key = "Gamepad_FaceButton_Right" },
+    { id = "X", key = "Gamepad_FaceButton_Left" },
+    { id = "Y", key = "Gamepad_FaceButton_Top" },
+    { id = "LB", key = "Gamepad_LeftShoulder" },
+    { id = "RB", key = "Gamepad_RightShoulder" },
+    { id = "LT", key = "Gamepad_LeftTrigger" },
+    { id = "RT", key = "Gamepad_RightTrigger" },
+}
+
+local PAD_STYLE_ICONS = {
+    xbox = {
+        A = "GamepadA", B = "GamepadB", X = "GamepadX", Y = "GamepadY",
+        LB = "LB", RB = "RB", LT = "LT", RT = "RT",
+    },
+    ps = {
+        A = "GamepadCross", B = "GamepadCircle", X = "GamepadSquare", Y = "GamepadTriangle",
+        LB = "L1", RB = "R1", LT = "L2", RT = "R2",
+    },
+    -- Switch face labels are swapped vs Xbox for the same physical positions.
+    switch = {
+        A = "GamepadB", B = "GamepadA", X = "GamepadY", Y = "GamepadX",
+        LB = "L", RB = "R", LT = "ZL", RT = "ZR",
+    },
+}
+
+local function padStyleName()
+    local pref = nil
+    pcall(function()
+        local save = FindFirstOf("FS_SystemSave_C")
+        if valid(save) then
+            pref = save.IconStylePref
+        end
+    end)
+    local text = nil
+    local raw = tostring(pref)
+    if type(pref) == "number" then
+        -- From live logs: 0 Xbox, 1 PlayStation, 2 Switch.
+        text = ({ [0] = "Xbox", [1] = "Playstation", [2] = "Switch", [3] = "Switch" })[pref]
+    elseif type(pref) == "string" then
+        text = pref
+    else
+        pcall(function()
+            if pref ~= nil and pref.ToString ~= nil then
+                text = pref:ToString()
+            elseif pref ~= nil and pref.GetFName ~= nil then
+                text = pref:GetFName():ToString()
+            end
+        end)
+    end
+    local style = "xbox"
+    if type(text) == "string" then
+        local lower = text:lower()
+        if lower:find("play", 1, true) or lower:find("ps", 1, true) or lower == "1" then
+            style = "ps"
+        elseif lower:find("switch", 1, true) or lower:find("nintendo", 1, true) or lower == "2" or lower == "3" then
+            style = "switch"
+        elseif lower:find("xbox", 1, true) or lower == "0" then
+            style = "xbox"
+        end
+    end
+    if uiState.padStyleLogged ~= style then
+        uiState.padStyleLogged = style
+        log("pad style " .. style .. " raw " .. raw .. " text " .. tostring(text))
+    end
+    return style
+end
+
+-- Physical face-button icons (ids A/B/X/Y = bottom/right/left/top, Xbox names).
+local function padIconFor(id)
+    local map = PAD_STYLE_ICONS[padStyleName()] or PAD_STYLE_ICONS.xbox
+    return map[id] or id
+end
+
+-- Confirm / cancel icons for hints (Nintendo labels match Xbox letters, not positions).
+local function padActionIcon(action)
+    local style = padStyleName()
+    if action == "confirm" then
+        if style == "ps" then
+            return "GamepadCross"
+        end
+        return "GamepadA"
+    end
+    if style == "ps" then
+        return "GamepadCircle"
+    end
+    return "GamepadB"
+end
+
+local function padConfirmKey()
+    -- Switch A is Right; Xbox A / PlayStation Cross are Bottom.
+    if padStyleName() == "switch" then
+        return "Gamepad_FaceButton_Right"
+    end
+    return "Gamepad_FaceButton_Bottom"
+end
+
+local function padHotkeyIcon(pad)
+    if pad == nil then
+        return nil
+    end
+    return padIconFor(pad.id)
+end
+
 local function loadHotkeys()
     local content = readSaved("hotkeys.txt")
     if content == nil then
         return
     end
     for line in content:gmatch("[^\r\n]+") do
-        local digit, key, className, fname = line:match("^(%d)\t([^\t]+)\t([^\t]*)\t([^\t]*)$")
+        local digit, key, className, fname = line:match("^(%w+)\t([^\t]+)\t([^\t]*)\t([^\t]*)$")
         if digit == nil then
-            digit, key = line:match("^(%d)\t([^\t]+)$")
+            digit, key = line:match("^(%w+)\t([^\t]+)$")
         end
         if digit ~= nil and key ~= nil then
             hotkeys[digit] = key
@@ -552,12 +660,19 @@ local function saveHotkeys()
         return
     end
     local lines = {}
+    local ids = {}
     for digit = 0, 9 do
-        local key = hotkeys[tostring(digit)]
+        ids[#ids + 1] = tostring(digit)
+    end
+    for _, pad in ipairs(PAD_HOTKEYS) do
+        ids[#ids + 1] = pad.id
+    end
+    for _, id in ipairs(ids) do
+        local key = hotkeys[id]
         if key ~= nil then
             local meta = itemMeta[key] or {}
             lines[#lines + 1] = table.concat({
-                tostring(digit),
+                id,
                 key,
                 meta.class or "",
                 meta.fname or "",
@@ -590,7 +705,21 @@ local function displayName(item)
     return "?"
 end
 
+-- Asset path, so bindings survive a game language change. Older files keyed by the
+-- localized name are moved over in rememberItem.
 local function itemKey(item)
+    if not valid(item) then
+        return "?"
+    end
+    local ok, full = pcall(function()
+        return item:GetFullName()
+    end)
+    if ok and type(full) == "string" then
+        local path = full:match("^%S+ (.+)$")
+        if path ~= nil and path ~= "" then
+            return path
+        end
+    end
     return displayName(item)
 end
 
@@ -602,6 +731,28 @@ local function rememberItem(item)
     end
     local key = itemKey(item)
     knownItems[key] = item
+    local legacy = displayName(item)
+    if legacy ~= key then
+        if assignments[legacy] ~= nil then
+            if assignments[key] == nil then
+                assignments[key] = assignments[legacy]
+            end
+            assignments[legacy] = nil
+            saveAssignments()
+            log("layer key moved " .. legacy)
+        end
+        local movedDigit = false
+        for id, bound in pairs(hotkeys) do
+            if bound == legacy then
+                hotkeys[id] = key
+                movedDigit = true
+            end
+        end
+        if movedDigit then
+            saveHotkeys()
+            log("hotkey key moved " .. legacy)
+        end
+    end
     local className, fname = nil, nil
     pcall(function()
         className = item:GetClass():GetName()
@@ -675,17 +826,29 @@ local function hotkeyDigit(item)
     return nil
 end
 
+local function padHotkey(item)
+    local key = itemKey(item)
+    for _, pad in ipairs(PAD_HOTKEYS) do
+        if hotkeys[pad.id] == key then
+            return pad
+        end
+    end
+    return nil
+end
+
+-- Keyboard digits and gamepad buttons are separate: an item keeps one of each.
 local function assignHotkey(digit, item)
     local key = itemKey(item)
+    local isDigit = digit:match("^%d$") ~= nil
     for id, name in pairs(hotkeys) do
-        if name == key and id ~= digit then
+        if name == key and id ~= digit and (id:match("^%d$") ~= nil) == isDigit then
             hotkeys[id] = nil
         end
     end
     hotkeys[digit] = key
     rememberItem(item)
     saveHotkeys()
-    log("hotkey " .. digit .. " " .. key)
+    log("hotkey " .. digit .. " " .. displayName(item))
 end
 
 local function itemForHotkey(digit)
@@ -924,7 +1087,7 @@ local function weaponType(item)
         result = matchKind(scriptText(item))
     end
     if result == nil then
-        result = matchKind(key)
+        result = matchKind(displayName(item))
     end
     if result == nil then
         result = "other"
@@ -1388,6 +1551,9 @@ local function beginSelect(player, controller, hud, item)
             }
             wheel.slotDirty = true
         end
+        if uiState.padOpen == true then
+            uiState.padOpen = nil
+        end
     else
         statusText = tr("equip_failed")
     end
@@ -1580,6 +1746,25 @@ local function makeButton(outer, text, onClick, fontSize, plain, holdSeconds)
     }
 end
 
+local function padTexture(name)
+    uiState.padIcons = uiState.padIcons or {}
+    local texture = uiState.padIcons[name]
+    if not valid(texture) then
+        local path = "/Game/UI/Input/Images/" .. name .. "." .. name
+        pcall(function()
+            texture = StaticFindObject(path)
+            if not valid(texture) and LoadAsset ~= nil then
+                texture = LoadAsset(path)
+            end
+        end)
+        uiState.padIcons[name] = texture
+    end
+    if valid(texture) then
+        return texture
+    end
+    return nil
+end
+
 local function paintButton(entry, selected, hovered)
     if entry == nil or not valid(entry.widget) then
         return
@@ -1739,6 +1924,8 @@ local function viewportSize(widget)
         end
         width = size.X / scale
         height = size.Y / scale
+        uiState.dpi = scale
+        uiState.viewPixels = { X = size.X, Y = size.Y }
     end)
     local fit = math.min(width / 2560, height / 1440)
     if fit < 0.55 then
@@ -1879,7 +2066,7 @@ local function findLargestIcon(widget, item, depth, best)
     return best
 end
 
-local function showPanel(menu, item)
+local function showPanel(menu, item, pad)
     if not valid(menu) or not isWeapon(item) then
         return
     end
@@ -1916,13 +2103,18 @@ local function showPanel(menu, item)
     local margin = px(8)
     local posX = width - margin
     local posY = math.floor(height * 0.16)
-    local panelSlot = canvasSlot(root, frame, posX, posY, px(280), px(320), 30000, 1, 0)
+    local alignX, alignY = 1, 0
+    if pad then
+        posX, posY = math.floor(width * 0.5), math.floor(height * 0.5)
+        alignX, alignY = 0.5, 0.5
+    end
+    local panelSlot = canvasSlot(root, frame, posX, posY, px(280), px(320), 30000, alignX, alignY)
     pcall(function()
         panelSlot:SetAnchors({
             Minimum = { X = 0, Y = 0 },
             Maximum = { X = 0, Y = 0 },
         })
-        panelSlot:SetAlignment({ X = 1, Y = 0 })
+        panelSlot:SetAlignment({ X = alignX, Y = alignY })
         panelSlot:SetAutoSize(true)
         panelSlot:SetPosition({ X = posX, Y = posY })
     end)
@@ -1960,7 +2152,7 @@ local function showPanel(menu, item)
             log("OpenEquipItemMenu failed: " .. tostring(err))
         end
     end, "equip", nil)
-    for layer = 1, uiState.layers do
+    for layer = 1, pad and 1 or uiState.layers do
         local captured = layer
         local row = construct(tree, "/Script/UMG.HorizontalBox")
         local layerButton = makeButton(tree, layerCaption(layer), function()
@@ -1985,9 +2177,7 @@ local function showPanel(menu, item)
                     removed[key] = true
                 end
             end
-            for digit = 0, 9 do
-                local id = tostring(digit)
-                local bound = hotkeys[id]
+            for id, bound in pairs(hotkeys) do
                 if bound ~= nil then
                     local drop = removed[bound] == true
                     if not drop then
@@ -2042,9 +2232,7 @@ local function showPanel(menu, item)
             end)
         end
         assignments[key] = nil
-        for digit = 0, 9 do
-            local id = tostring(digit)
-            local bound = hotkeys[id]
+        for id, bound in pairs(hotkeys) do
             if bound ~= nil then
                 local drop = bound == key
                 if not drop and addr ~= nil then
@@ -2075,8 +2263,8 @@ local function showPanel(menu, item)
         for _, key in ipairs(keys) do
             assignments[key] = nil
         end
-        for digit = 0, 9 do
-            hotkeys[tostring(digit)] = nil
+        for id in pairs(hotkeys) do
+            hotkeys[id] = nil
         end
         saveAssignments()
         saveHotkeys()
@@ -2098,6 +2286,47 @@ local function showPanel(menu, item)
         panelRequest = nil
         destroyPanel()
     end, "close", nil)
+    local hint = pad and construct(tree, "/Script/UMG.HorizontalBox") or nil
+    if hint ~= nil then
+        local ru = tostring(uiState.culture):sub(1, 2) == "ru"
+        local parts = {
+            { icon = "DPad", fallback = "D-pad" },
+            { text = ru and " выбор   " or " select   " },
+            { icon = padActionIcon("confirm"), fallback = "A" },
+            { text = ru and " нажать   R3 " or " press   R3 " },
+            { text = ru and "закрыть" or "close" },
+        }
+        for _, part in ipairs(parts) do
+            local widget = nil
+            if part.icon ~= nil then
+                local texture = padTexture(part.icon)
+                if texture ~= nil then
+                    pcall(function()
+                        widget = construct(tree, "/Script/UMG.Image")
+                        widget:SetBrushFromTexture(texture, false)
+                        widget:SetBrushSize({ X = px(22), Y = px(22) })
+                        widget:SetVisibility(4)
+                    end)
+                end
+                if not valid(widget) then
+                    widget = makeLabel(tree, part.fallback, 13)
+                end
+            else
+                widget = makeLabel(tree, part.text, 13)
+            end
+            if valid(widget) then
+                pcall(function()
+                    local slot = hint:AddChildToHorizontalBox(widget)
+                    slot:SetVerticalAlignment(2)
+                end)
+            end
+        end
+        pcall(function()
+            local slot = box:AddChildToVerticalBox(hint)
+            slot:SetPadding({ Left = 0, Top = 6, Right = 0, Bottom = 0 })
+            slot:SetHorizontalAlignment(2)
+        end)
+    end
 
     panel = {
         root = frame,
@@ -2106,6 +2335,7 @@ local function showPanel(menu, item)
         slot = panelSlot,
         readyAt = 0,
         holdUntil = os.clock() + 0.6,
+        pad = pad,
     }
     refreshPanelLabels()
 end
@@ -2138,7 +2368,100 @@ local function servicePanel(menu)
             panel = nil
             return
         end
-        pollButtons(panel.buttons, os.clock() >= panel.readyAt)
+        local ready = os.clock() >= panel.readyAt
+        pollButtons(panel.buttons, ready)
+        local controller = uiState.pc
+        if not ready or not valid(controller) then
+            return
+        end
+        -- Gamepad panel (opened with R3 in the inventory). The game menu swallows gamepad keys
+        -- before PlayerInput, so onMenuKey feeds them in from GameMenu's OnPreviewKeyDown. Focus
+        -- is kept on the highlighted row so the inventory list behind it does not react.
+        local current = panel
+        if current.pad ~= true then
+            return
+        end
+        local rows = {}
+        for _, entry in ipairs(current.buttons) do
+            if entry.kind ~= "name" and entry.kind ~= "status" and valid(entry.widget) then
+                rows[#rows + 1] = entry
+            end
+        end
+        if #rows == 0 then
+            return
+        end
+        if current.padIndex == nil then
+            current.padIndex = 1
+            for index, entry in ipairs(rows) do
+                if entry.kind == "layer" then
+                    current.padIndex = index
+                    break
+                end
+            end
+        end
+        local focusedIndex = nil
+        for index, entry in ipairs(rows) do
+            local has = false
+            pcall(function()
+                has = entry.widget:HasUserFocus(controller) == true
+            end)
+            if has then
+                focusedIndex = index
+            end
+        end
+        local now = os.clock()
+        local step = current.navStep
+        if step ~= nil and now >= (current.navAt or 0) then
+            current.navStep = nil
+            if focusedIndex ~= nil and focusedIndex ~= current.padIndex then
+                current.padIndex = focusedIndex
+            else
+                current.padIndex = (current.padIndex - 1 + step) % #rows + 1
+                focusedIndex = nil
+            end
+        elseif step == nil and focusedIndex ~= nil then
+            current.padIndex = focusedIndex
+        end
+        local entry = rows[current.padIndex]
+        if focusedIndex ~= current.padIndex then
+            local ok = pcall(function()
+                entry.widget:SetUserFocus(controller)
+            end)
+            current.focusSets = (current.focusSets or 0) + 1
+            if current.focusSets <= 3 or current.focusSets == 30 then
+                log("pad panel focus row " .. current.padIndex .. " ok " .. tostring(ok) .. " sets " .. current.focusSets)
+            end
+        end
+        if current.aStart ~= nil then
+            local held = current.aLast ~= nil and now - current.aLast < 0.35
+            local native = (entry.lastFire or 0) >= current.aStart or entry.holdStart ~= nil
+            if entry.holdSeconds ~= nil then
+                if held and not native then
+                    local fraction = math.min(1, (now - current.aStart) / entry.holdSeconds)
+                    entry.holdFraction = fraction
+                    if valid(entry.fill) then
+                        pcall(function()
+                            entry.fill:SetRenderScale({ X = fraction, Y = 1 })
+                        end)
+                    end
+                    if fraction >= 1 and current.aFired ~= true then
+                        current.aFired = true
+                        fireClick(entry)
+                    end
+                elseif not held then
+                    current.aStart = nil
+                    current.aFired = nil
+                end
+            elseif not held then
+                current.aStart = nil
+                if not native then
+                    fireClick(entry)
+                end
+            end
+        end
+        if panel == current then
+            paintButton(entry, entry.selected == true, true)
+        end
     end
 end
 
@@ -2203,6 +2526,19 @@ local function digitPressed(controller)
         digitWasDown[digit.id] = down
         if down and not was and pressed == nil then
             pressed = digit.id
+        end
+    end
+    return pressed
+end
+
+local function padPressed(controller)
+    local pressed = nil
+    for _, pad in ipairs(PAD_HOTKEYS) do
+        local down = keyDown(controller, pad.key)
+        local was = digitWasDown[pad.id] == true
+        digitWasDown[pad.id] = down
+        if down and not was and pressed == nil then
+            pressed = pad.id
         end
     end
     return pressed
@@ -2392,7 +2728,39 @@ local function destroyWheel()
     wheel = nil
 end
 
+-- FS_PlayerController keeps a sleeping cursor where HideCursor caught it and pulls it back there,
+-- so the centre has to be set right before HideCursor, not after the wheel opens.
+local function parkCursor(controller, pixels)
+    if not valid(controller) then
+        return
+    end
+    if pixels == nil then
+        local layout = lib("/Script/UMG.Default__WidgetLayoutLibrary")
+        pcall(function()
+            local size = layout:GetViewportSize(controller)
+            if size.X > 0 and size.Y > 0 then
+                pixels = { X = math.floor(size.X * 0.5), Y = math.floor(size.Y * 0.5) }
+            end
+        end)
+    end
+    if pixels == nil then
+        return
+    end
+    pcall(function()
+        controller:SetMouseLocation(pixels.X, pixels.Y)
+    end)
+    pcall(function()
+        controller:HideCursor()
+    end)
+end
+
 local function closeWheel(controller, player)
+    local park = uiState.cursorPixels
+    if park ~= nil and valid(controller) then
+        pcall(function()
+            controller:SetMouseLocation(park.X, park.Y)
+        end)
+    end
     destroyWheel()
     if slowed and valid(player) then
         setDilation(player, savedDilation)
@@ -2404,9 +2772,24 @@ local function closeWheel(controller, player)
     uiState.cursorGuard = nil
     uiState.cursorCenter = nil
     uiState.cursorPixels = nil
+    uiState.cursorTargetPx = nil
     uiState.cursorOpen = nil
+    uiState.padOpen = nil
+    uiState.padEntry = nil
+    uiState.padPick = nil
+    uiState.padNavAt = nil
+    if uiState.lookBlocked == true then
+        local owner = valid(controller) and controller or uiState.pc
+        if valid(owner) then
+            pcall(function()
+                owner:SetIgnoreLookInput(false)
+            end)
+        end
+        uiState.lookBlocked = nil
+    end
     if valid(controller) then
         restoreGameInput(controller)
+        parkCursor(controller, park)
     end
 end
 
@@ -2464,6 +2847,8 @@ local function placeSectorButtons(host, tree, cx, cy, width, height, items, hand
                 if entry ~= nil then
                     entry.middleOnly = true
                     entry.item = item
+                    entry.sector = sector.id
+                    entry.row = index
                     entry.selected = handKey ~= nil and itemKey(item) == handKey
                     local buttonY = stackTop + px(52) + (index - 1) * step
                     entry.rect = {
@@ -2481,16 +2866,25 @@ local function placeSectorButtons(host, tree, cx, cy, width, height, items, hand
                         canvasSlot(host, frame, columnX, buttonY, nameW + px(8), bh + px(8), 7, 0.5, 0.5)
                     end
                     canvasSlot(host, entry.widget, columnX, buttonY, nameW, bh, 8, 0.5, 0.5)
+                    local marks = {}
                     local digit = hotkeyDigit(item)
                     if digit ~= nil then
+                        marks[#marks + 1] = { text = digit }
+                    end
+                    local pad = padHotkey(item)
+                    if pad ~= nil then
+                        marks[#marks + 1] = { pad = pad }
+                    end
+                    for markIndex, markInfo in ipairs(marks) do
                         local badge = px(34)
                         local gap = px(10)
+                        local reach = nameW / 2 + gap + badge / 2 + (markIndex - 1) * (badge + px(4))
                         local toRight = column.x > 0
-                        local digitX = columnX + (toRight and 1 or -1) * (nameW / 2 + gap + badge / 2)
+                        local digitX = columnX + (toRight and 1 or -1) * reach
                         if digitX - badge / 2 < px(8) then
-                            digitX = columnX + nameW / 2 + gap + badge / 2
+                            digitX = columnX + reach
                         elseif digitX + badge / 2 > width - px(8) then
-                            digitX = columnX - nameW / 2 - gap - badge / 2
+                            digitX = columnX - reach
                         end
                         local plate = construct(tree, "/Script/UMG.Border")
                         if plate ~= nil then
@@ -2500,9 +2894,25 @@ local function placeSectorButtons(host, tree, cx, cy, width, height, items, hand
                             plate:SetVisibility(4)
                             canvasSlot(host, plate, digitX, buttonY, badge, badge, 8, 0.5, 0.5)
                         end
-                        local mark = makeLabel(tree, digit, 18)
-                        if mark ~= nil then
-                            canvasSlot(host, mark, digitX, buttonY, badge, badge, 9, 0.5, 0.5)
+                        local icon = nil
+                        if markInfo.pad ~= nil then
+                            local texture = padTexture(padHotkeyIcon(markInfo.pad))
+                            if texture ~= nil then
+                                pcall(function()
+                                    icon = construct(tree, "/Script/UMG.Image")
+                                    icon:SetBrushFromTexture(texture, false)
+                                    icon:SetVisibility(4)
+                                end)
+                            end
+                            if valid(icon) then
+                                canvasSlot(host, icon, digitX, buttonY, badge - px(4), badge - px(4), 9, 0.5, 0.5)
+                            end
+                        end
+                        if not valid(icon) then
+                            local mark = makeLabel(tree, markInfo.text or markInfo.pad.id, 18)
+                            if mark ~= nil then
+                                canvasSlot(host, mark, digitX, buttonY, badge, badge, 9, 0.5, 0.5)
+                            end
                         end
                     end
                     buttons[#buttons + 1] = entry
@@ -2887,6 +3297,11 @@ local function buildWheel(hud, player)
     if wheelLayer < 1 then
         wheelLayer = 1
     end
+    -- A wheel opened from the gamepad shows only the first layer.
+    local shownLayer, layerCount = wheelLayer, uiState.layers
+    if uiState.padOpen == true then
+        shownLayer, layerCount = 1, 1
+    end
     local held = nil
     if wheel ~= nil then
         held = wheel.slotHold
@@ -2924,8 +3339,8 @@ local function buildWheel(hud, player)
     local cx, cy = width * 0.5, height * 0.5
     if uiState.layersBad then
         statusText = tr("layers_bad")
-    elseif uiState.layers > 1 then
-        statusText = tr("layer") .. " " .. tostring(wheelLayer)
+    elseif layerCount > 1 then
+        statusText = tr("layer") .. " " .. tostring(shownLayer)
     else
         statusText = ""
     end
@@ -2963,7 +3378,7 @@ local function buildWheel(hud, player)
     local items = {}
     local assignedHere = 0
     for key, layer in pairs(assignments) do
-        if layer == wheelLayer then
+        if layer == shownLayer then
             assignedHere = assignedHere + 1
             local item = owned[key]
             if valid(item) then
@@ -2979,7 +3394,6 @@ local function buildWheel(hud, player)
     local buttons = placeSectorButtons(canvas, tree, cx, cy, width, height, items, handKey)
 
     local layerButtons = {}
-    local layerCount = uiState.layers
     if layerCount > 1 then
         for layer = 1, layerCount do
             local captured = layer
@@ -3042,7 +3456,7 @@ local function buildWheel(hud, player)
     }
     refreshSlotLines(player, hud)
     if not uiState.layersBad and layerCount > 1 then
-        statusText = tr("layer") .. " " .. tostring(wheelLayer)
+        statusText = tr("layer") .. " " .. tostring(shownLayer)
     elseif not uiState.layersBad then
         statusText = ""
     end
@@ -3062,37 +3476,44 @@ local function openWheel(hud, player, controller)
     setCursor(controller, true)
     if buildWheel(hud, player) then
         setWheelInput(controller, wheel.root)
-        uiState.cursorOpen = mousePoint(hud)
-        local placed = false
-        local okRead, errRead = pcall(function()
-            local layout = lib("/Script/UMG.Default__WidgetLayoutLibrary")
-            local size = layout:GetViewportSize(hud)
-            local scale = layout:GetViewportScale(hud)
-            if type(scale) ~= "number" or scale <= 0 then
-                scale = 1
-            end
-            uiState.cursorCenter = { X = (size.X * 0.5) / scale, Y = (size.Y * 0.5) / scale }
-            uiState.cursorPixels = { X = math.floor(size.X * 0.5), Y = math.floor(size.Y * 0.5) }
-            uiState.cursorHold = true
-            uiState.cursorFrames = 0
-            placed = true
-        end)
-        if not okRead and uiState.cursorErr ~= true then
-            uiState.cursorErr = true
-            log("cursor size " .. tostring(errRead))
+        if uiState.lookBlocked ~= true then
+            uiState.lookBlocked = pcall(function()
+                controller:SetIgnoreLookInput(true)
+            end) or nil
         end
-        if placed and uiState.cursorPixels ~= nil then
-            local ok, err = pcall(function()
-                controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
-            end)
-            if not ok and uiState.cursorErr ~= true then
-                uiState.cursorErr = true
-                log("SetMouseLocation " .. tostring(err))
-            end
-            if uiState.cursorLogged ~= true then
-                uiState.cursorLogged = true
-                log("cursor center " .. tostring(uiState.cursorPixels.X) .. "x" .. tostring(uiState.cursorPixels.Y))
-            end
+        uiState.cursorOpen = mousePoint(hud)
+        local width, height = viewportSize(hud)
+        local dpi = uiState.dpi
+        if type(dpi) ~= "number" or dpi <= 0 then
+            dpi = 1
+        end
+        local pixelW, pixelH = width * dpi, height * dpi
+        if uiState.viewPixels ~= nil and type(uiState.viewPixels.X) == "number" then
+            pixelW, pixelH = uiState.viewPixels.X, uiState.viewPixels.Y
+        end
+        local centerX = math.floor(pixelW * 0.5)
+        local centerY = math.floor(pixelH * 0.5)
+        uiState.cursorCenter = { X = width * 0.5, Y = height * 0.5 }
+        uiState.cursorPixels = { X = centerX, Y = centerY }
+        uiState.cursorHold = true
+        uiState.cursorFrames = 0
+        uiState.cursorSleep = nil
+        uiState.cursorLast = nil
+        uiState.cursorFollow = nil
+        uiState.cursorFree = nil
+        uiState.cursorTargetPx = nil
+        pcall(function()
+            controller:SetCursorCanWake(true)
+        end)
+        pcall(function()
+            controller:SetCursorShowableOnWake(true)
+        end)
+        local ok, err = pcall(function()
+            controller:SetMouseLocation(centerX, centerY)
+        end)
+        if not ok and uiState.cursorErr ~= true then
+            uiState.cursorErr = true
+            log("SetMouseLocation " .. tostring(err))
         end
         blockJump(player, controller)
     else
@@ -3103,11 +3524,11 @@ end
 local selectRequested = false
 local lastSelectAt = 0
 
-local function weaponUnderCursor(widget)
+local function weaponUnderCursor(widget, at)
     if wheel == nil then
         return nil
     end
-    local point = mousePoint(widget)
+    local point = at or mousePoint(widget)
     if point == nil then
         return nil
     end
@@ -3134,29 +3555,81 @@ local function updateWheel(hud, player, controller)
     pollButtons(wheel.layerButtons, true)
     local under = weaponUnderCursor(hud)
     if uiState.cursorHold == true then
+        -- While FS_PlayerController keeps the cursor asleep it pins it to its own spot and
+        -- applies mouse motion there; the motion is carried over to the wheel centre instead.
         local point = mousePoint(hud)
         local center = uiState.cursorCenter
-        local atCenter = false
-        if point ~= nil and center ~= nil then
-            local dx = point.X - center.X
-            local dy = point.Y - center.Y
-            atCenter = (dx * dx + dy * dy) <= (36 * 36)
-        end
         uiState.cursorFrames = (uiState.cursorFrames or 0) + 1
-        local openAt = uiState.cursorOpen
+        local awake = nil
+        pcall(function()
+            awake = controller:IsCursorAwake() == true
+        end)
+        local target = { X = center.X, Y = center.Y }
+        local release = false
         local moved = false
-        if point ~= nil and openAt ~= nil and type(openAt.X) == "number" then
-            local dx = point.X - openAt.X
-            local dy = point.Y - openAt.Y
-            moved = (dx * dx + dy * dy) > (36 * 36)
+        if awake == true and uiState.cursorFrames >= 2 then
+            release = true
+        elseif point ~= nil and uiState.cursorFrames >= 2 then
+            local last = uiState.cursorLast or center
+            local sleep = uiState.cursorSleep
+            local lx, ly = point.X - last.X, point.Y - last.Y
+            local fromLast = lx * lx + ly * ly
+            local free = false
+            if sleep == nil then
+                if fromLast > 120 * 120 then
+                    uiState.cursorSleep = { X = point.X, Y = point.Y }
+                    uiState.cursorFree = 0
+                elseif fromLast > 3 * 3 or (uiState.cursorFree or 0) > 0 then
+                    free = true
+                end
+            else
+                local px = point.X - (sleep.X + last.X - center.X)
+                local py = point.Y - (sleep.Y + last.Y - center.Y)
+                local fromPin = px * px + py * py
+                if fromPin < fromLast then
+                    uiState.cursorFree = 0
+                    target = { X = center.X + point.X - sleep.X, Y = center.Y + point.Y - sleep.Y }
+                    if fromPin > 1 then
+                        moved = true
+                    end
+                elseif fromLast > 3 * 3 or (uiState.cursorFree or 0) > 0 then
+                    free = true
+                else
+                    target = { X = last.X, Y = last.Y }
+                end
+            end
+            if free then
+                moved = true
+                target = { X = point.X, Y = point.Y }
+                uiState.cursorFree = (uiState.cursorFree or 0) + 1
+                release = awake == nil and uiState.cursorFree >= 3
+            end
         end
-        if atCenter or (moved and uiState.cursorFrames > 6) or uiState.cursorFrames > 8 then
+        if moved then
+            uiState.cursorFollow = (uiState.cursorFollow or 0) + 1
+        end
+        if awake == nil and (uiState.cursorFollow or 0) > 240 then
+            release = true
+        end
+        if release then
             uiState.cursorHold = nil
+            uiState.cursorTargetPx = nil
         else
+            local width, height = center.X * 2, center.Y * 2
+            target.X = math.max(0, math.min(width, target.X))
+            target.Y = math.max(0, math.min(height, target.Y))
+            uiState.cursorLast = target
             under = nil
-            if uiState.cursorPixels ~= nil then
+            if uiState.cursorFollow ~= nil then
+                under = weaponUnderCursor(hud, target)
+            end
+            local pixels = uiState.cursorPixels
+            if pixels ~= nil then
+                local tx = math.floor(target.X * pixels.X / center.X + 0.5)
+                local ty = math.floor(target.Y * pixels.Y / center.Y + 0.5)
+                uiState.cursorTargetPx = { X = tx, Y = ty }
                 local ok, err = pcall(function()
-                    controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
+                    controller:SetMouseLocation(tx, ty)
                 end)
                 if not ok and uiState.cursorErr ~= true then
                     uiState.cursorErr = true
@@ -3164,6 +3637,87 @@ local function updateWheel(hud, player, controller)
                 end
             end
         end
+    end
+    -- D-pad: left/right turns to the previous/next column around the wheel,
+    -- up/down moves within the column's list. L3 drops the selection, so gamepad
+    -- buttons equip their bound weapon instead of binding the selected one.
+    local l3 = keyDown(controller, "Gamepad_LeftThumbstick")
+    if l3 and uiState.l3Was ~= true then
+        uiState.padEntry = nil
+        uiState.padPick = nil
+    end
+    uiState.l3Was = l3
+    local stickX = (keyDown(controller, "Gamepad_DPad_Right") and 1 or 0) - (keyDown(controller, "Gamepad_DPad_Left") and 1 or 0)
+    local stickY = (keyDown(controller, "Gamepad_DPad_Up") and 1 or 0) - (keyDown(controller, "Gamepad_DPad_Down") and 1 or 0)
+    local stick = math.sqrt(stickX * stickX + stickY * stickY)
+    local padEntry = uiState.padEntry
+    if padEntry ~= nil then
+        local present = false
+        for _, entry in ipairs(wheel.buttons) do
+            if entry == padEntry then
+                present = true
+                break
+            end
+        end
+        if not present then
+            padEntry = nil
+            for _, entry in ipairs(wheel.buttons) do
+                if entry.item ~= nil and itemKey(entry.item) == uiState.padPick then
+                    padEntry = entry
+                    break
+                end
+            end
+            uiState.padEntry = padEntry
+        end
+    end
+    if stick < 0.5 then
+        uiState.padNavAt = nil
+    elseif uiState.padNavAt == nil or os.clock() >= uiState.padNavAt then
+        uiState.padNavAt = os.clock() + (uiState.padNavAt == nil and 0.35 or 0.18)
+        local columns, columnOf = {}, {}
+        for _, entry in ipairs(wheel.buttons) do
+            if entry.item ~= nil and entry.sector ~= nil then
+                local list = columnOf[entry.sector]
+                if list == nil then
+                    list = {}
+                    columnOf[entry.sector] = list
+                    columns[#columns + 1] = list
+                end
+                list[#list + 1] = entry
+            end
+        end
+        local col, row = nil, nil
+        if padEntry ~= nil then
+            for c, list in ipairs(columns) do
+                for r, entry in ipairs(list) do
+                    if entry == padEntry then
+                        col, row = c, r
+                    end
+                end
+            end
+        end
+        local best = nil
+        if #columns > 0 then
+            if col == nil then
+                col = (math.abs(stickX) > math.abs(stickY) and stickX < 0) and #columns or 1
+                best = columns[col][1]
+            elseif math.abs(stickX) > math.abs(stickY) then
+                col = (col - 1 + (stickX > 0 and 1 or -1)) % #columns + 1
+                best = columns[col][math.min(row, #columns[col])]
+            else
+                local list = columns[col]
+                row = (row - 1 + (stickY > 0 and -1 or 1)) % #list + 1
+                best = list[row]
+            end
+        end
+        if best ~= nil then
+            padEntry = best
+            uiState.padEntry = best
+            uiState.padPick = itemKey(best.item)
+        end
+    end
+    if padEntry ~= nil then
+        under = padEntry
     end
     local shown = under
     if (shown == nil or shown.item == nil) and uiState.cursorHold ~= true then
@@ -3229,6 +3783,8 @@ local function updateWheel(hud, player, controller)
         end
     end
     local digit = digitPressed(controller)
+    local padId = padPressed(controller)
+    digit = digit or padId
     if digit ~= nil then
         local target = under
         if target ~= nil and target.item ~= nil then
@@ -3243,13 +3799,14 @@ local function updateWheel(hud, player, controller)
             end
         end
     end
-    if justPressed(controller, "MouseScrollUp") or justPressed(controller, "MouseWheelUp") then
+    local padWheel = uiState.padOpen == true
+    if not padWheel and (justPressed(controller, "MouseScrollUp") or justPressed(controller, "MouseWheelUp")) then
         wheelLayer = wheelLayer - 1
         if wheelLayer < 1 then
             wheelLayer = uiState.layers
         end
         wheel.rebuild = true
-    elseif justPressed(controller, "MouseScrollDown") or justPressed(controller, "MouseWheelDown") then
+    elseif not padWheel and (justPressed(controller, "MouseScrollDown") or justPressed(controller, "MouseWheelDown")) then
         wheelLayer = wheelLayer + 1
         if wheelLayer > uiState.layers then
             wheelLayer = 1
@@ -3483,6 +4040,9 @@ local function followInspect(menu)
         end
         return
     end
+    if panel ~= nil and panel.pad == true then
+        return
+    end
     local action = nil
     pcall(function()
         action = menu.ItemActionOpen
@@ -3517,6 +4077,28 @@ local function followInspect(menu)
     end
 end
 
+local function callMenuAction(objects, names)
+    local detail = ""
+    for index = 1, #objects do
+        local obj = objects[index]
+        if valid(obj) then
+            for nameIndex = 1, #names do
+                local name = names[nameIndex]
+                local ok, err = pcall(function()
+                    obj[name](obj)
+                end)
+                if ok then
+                    return true, name
+                end
+                if detail == "" then
+                    detail = name .. ": " .. tostring(err)
+                end
+            end
+        end
+    end
+    return false, detail
+end
+
 local function onMenuTick(context)
     local menu = objectOf(context)
     if not valid(menu) then
@@ -3549,6 +4131,27 @@ local function onMenuTick(context)
         end
     end)
     rememberMenu(menu)
+    if (uiState.menuWarm == "opening" or uiState.menuWarm == "shown") and menuShown(menu) then
+        uiState.menuWarmTicks = (uiState.menuWarmTicks or 0) + 1
+        if uiState.menuWarmTicks == 1 then
+            uiState.menuWarm = "shown"
+        elseif uiState.menuWarmTicks >= 2 then
+            local controller = uiState.pc
+            local player = nil
+            pcall(function()
+                player = controller.Pawn
+            end)
+            local closed, detail = callMenuAction({ menu, player, controller }, { "ExitMenu", "ExitUIMode", "CloseMenu" })
+            if closed then
+                uiState.menuWarm = "closing"
+                uiState.menuWarmAt = os.clock()
+                log("closing inventory for the wheel via " .. detail)
+            elseif uiState.menuWarmLogged ~= "close" then
+                uiState.menuWarmLogged = "close"
+                log("inventory close failed: " .. detail)
+            end
+        end
+    end
     followInspect(menu)
     if not menuShown(menu) then
         return
@@ -3612,6 +4215,9 @@ local function onOpenEquip(context, itemWrapper)
     if allowVanillaEquip then
         return
     end
+    if panel ~= nil and panel.pad == true then
+        return
+    end
     if press == nil and os.clock() - listClickAt > 0.3 then
         return
     end
@@ -3666,6 +4272,174 @@ local function createHiddenMenu(controller)
     return widget
 end
 
+-- Builds the menu the way the Status action does (Create + AddToViewport, so Construct runs),
+-- kept collapsed, then closed through GameMenu.Close, which undoes Construct:
+-- ReenableRendering, UnDuckMusic, ExitUIMode, RemoveFromParent.
+local function prepareEquipMenu(player, controller)
+    local prep = uiState.prep
+    if prep == nil then
+        prep = { stage = "wait", at = os.clock() + 1.0 }
+        uiState.prep = prep
+    end
+    if prep.stage == "done" then
+        return
+    end
+    local now = os.clock()
+    local function cheapOff()
+        if menuShown(uiState.sessionMenu) and uiState.sessionMenu ~= prep.menu then
+            return
+        end
+        local gi = FindFirstOf("FS_GameInstance_C")
+        if not valid(gi) then
+            return
+        end
+        local on = false
+        pcall(function()
+            on = gi.CheapRenderEnabled == true
+        end)
+        if on then
+            pcall(function()
+                gi:SetMenuCheapRenderFlag(false)
+            end)
+            if not prep.cheapLogged then
+                prep.cheapLogged = true
+                log("equip menu: render flag reset")
+            end
+        end
+    end
+    if prep.stage == "wait" then
+        if valid(findMenu()) then
+            prep.stage = "done"
+            return
+        end
+        if now < prep.at or wheel ~= nil or slowed or cursorShown(controller) or modalOpen(player) then
+            return
+        end
+        local intro = false
+        pcall(function()
+            intro = player.InIntroCutscene == true
+        end)
+        if intro then
+            return
+        end
+        local class = StaticFindObject("/Game/UI/Menus/GameMenu.GameMenu_C")
+        local ui = lib("/Script/UMG.Default__WidgetBlueprintLibrary")
+        if not valid(class) or ui == nil then
+            prep.stage = "done"
+            log("equip menu: no GameMenu class")
+            return
+        end
+        local menu = nil
+        pcall(function()
+            menu = ui:Create(player, class, controller)
+        end)
+        if not valid(menu) then
+            prep.stage = "done"
+            log("equip menu was not created")
+            return
+        end
+        pcall(function()
+            menu:SetVisibility(1)
+        end)
+        local added, err = pcall(function()
+            menu:AddToViewport(0)
+        end)
+        pcall(function()
+            menu:SetVisibility(1)
+        end)
+        if not added then
+            prep.stage = "done"
+            log("equip menu AddToViewport failed " .. tostring(err))
+            return
+        end
+        prep.menu = menu
+        prep.stage = "built"
+        prep.at = now + 0.35
+        prep.frames = 0
+        log("equip menu built hidden")
+        return
+    end
+    local menu = prep.menu
+    if not valid(menu) then
+        prep.stage = "done"
+        cheapOff()
+        log("equip menu lost before close")
+        return
+    end
+    if prep.stage == "built" then
+        prep.frames = prep.frames + 1
+        pcall(function()
+            if menu:IsVisible() == true then
+                menu:SetVisibility(1)
+            end
+        end)
+        cheapOff()
+        if now < prep.at or prep.frames < 6 then
+            return
+        end
+        local layout = lib("/Script/UMG.Default__WidgetLayoutLibrary")
+        pcall(function()
+            local size = layout:GetViewportSize(controller)
+            controller:SetMouseLocation(math.floor(size.X * 0.5), math.floor(size.Y * 0.5))
+        end)
+        local closed, err = pcall(function()
+            menu:Close()
+        end)
+        pcall(function()
+            menu:SetVisibility(1)
+        end)
+        parkCursor(controller, nil)
+        if not closed then
+            log("equip menu Close failed " .. tostring(err))
+            pcall(function()
+                menu:RemoveFromParent()
+            end)
+            local ui = lib("/Script/UMG.Default__WidgetBlueprintLibrary")
+            if ui ~= nil then
+                pcall(function()
+                    ui:SetInputMode_GameOnly(controller)
+                end)
+            end
+            setCursor(controller, false)
+        end
+        local address = nil
+        pcall(function()
+            address = menu:GetAddress()
+        end)
+        uiState.sessionMenu = menu
+        uiState.sessionAddress = address
+        uiState.menuPinned = nil
+        pcall(function()
+            local full = menu:GetFullName()
+            if type(full) == "string" then
+                uiState.menuPath = full:match("^%S+ (.+)$") or full
+            end
+        end)
+        lastMenu = menu
+        prep.stage = "closing"
+        prep.at = now + 3
+        log("equip menu ready")
+        return
+    end
+    if prep.stage == "closing" then
+        cheapOff()
+        if now < prep.at then
+            return
+        end
+        local inView = false
+        pcall(function()
+            inView = menu:IsInViewport() == true
+        end)
+        if inView and not menuShown(menu) then
+            pcall(function()
+                menu:RemoveFromParent()
+            end)
+        end
+        prep.stage = "done"
+        log("equip menu settled, was in viewport " .. tostring(inView))
+    end
+end
+
 local function warmWheel(player, controller)
     if warmState.done or os.clock() < warmState.nextAt then
         return
@@ -3716,6 +4490,100 @@ local function warmWheel(player, controller)
     end
 end
 
+local function hideWheelLoading()
+    if valid(uiState.warmLabel) then
+        pcall(function()
+            uiState.warmLabel:RemoveFromParent()
+        end)
+    end
+    uiState.warmLabel = nil
+end
+
+local function showWheelLoading(hud)
+    if valid(uiState.warmLabel) or not valid(hud) then
+        return
+    end
+    local root = nil
+    local tree = nil
+    pcall(function()
+        tree = hud.WidgetTree
+        root = tree.RootWidget
+    end)
+    if not valid(root) or not valid(tree) then
+        return
+    end
+    findFont(root, 0)
+    local width, height = viewportSize(hud)
+    local label = makeLabel(tree, tr("wheel_loading"), 22)
+    if label == nil then
+        return
+    end
+    local placed = pcall(function()
+        canvasSlot(root, label, width * 0.5, height * 0.5, px(760), px(48), 26000, 0.5, 0.5)
+    end)
+    if placed then
+        uiState.warmLabel = label
+    end
+end
+
+local function finishMenuWarm(controller, failed)
+    hideWheelLoading()
+    if failed then
+        uiState.menuWarm = "failed"
+        if uiState.menuWarmLogged ~= "failed" then
+            uiState.menuWarmLogged = "failed"
+            log("inventory was not ready for the wheel")
+        end
+    else
+        uiState.menuWarm = "done"
+        setCursor(controller, false)
+        if uiState.menuWarmLogged ~= "done" then
+            uiState.menuWarmLogged = "done"
+            log("inventory ready for the wheel")
+        end
+    end
+end
+
+local function advanceMenuWarm(hud, player, controller)
+    local state = uiState.menuWarm
+    if state ~= "opening" and state ~= "shown" and state ~= "closing" then
+        return false
+    end
+    showWheelLoading(hud)
+    local elapsed = os.clock() - (uiState.menuWarmAt or os.clock())
+    if state == "opening" and elapsed > 2 then
+        finishMenuWarm(controller, true)
+        return false
+    end
+    if state == "shown" and elapsed > 2.5 then
+        local menu = findMenu()
+        local closed, detail = callMenuAction({ menu, player, controller }, { "ExitMenu", "ExitUIMode", "CloseMenu" })
+        uiState.menuWarm = "closing"
+        uiState.menuWarmAt = os.clock()
+        if closed then
+            log("closing inventory for the wheel via " .. detail)
+        else
+            log("inventory close failed: " .. detail)
+        end
+        return true
+    end
+    if state == "closing" then
+        local menu = findMenu()
+        if not modalOpen(player) and menu ~= nil and not menuShown(menu) then
+            finishMenuWarm(controller, false)
+            return false
+        end
+        if elapsed > 3 then
+            if modalOpen(player) then
+                callMenuAction({ menu, player, controller }, { "ExitMenu", "ExitUIMode", "CloseMenu" })
+            end
+            finishMenuWarm(controller, menu == nil)
+            return false
+        end
+    end
+    return true
+end
+
 local function onHudTick(context)
     if not savesOnAsyncThread then
         pumpSaves()
@@ -3741,6 +4609,7 @@ local function onHudTick(context)
         return
     end
     uiState.pc = controller
+    prepareEquipMenu(player, controller)
     if valid(uiState.sessionMenu) and uiState.menuPinned ~= uiState.sessionAddress then
         local menu = uiState.sessionMenu
         local address = uiState.sessionAddress
@@ -3782,17 +4651,7 @@ local function onHudTick(context)
                 end)
             end
             if not rooted then
-                pin:SetVisibility(1)
-                pcall(function()
-                    pin:SetRenderOpacity(0)
-                end)
-                canvasSlot(hud.WidgetTree.RootWidget, pin, 0, 0, 1, 1, 0, 0, 0)
-                pcall(function()
-                    outerOk = pin:GetOuter():GetAddress() == address
-                end)
-                if not outerOk then
-                    error("hud slot detached the inventory menu")
-                end
+                error("inventory menu was not rooted")
             end
             uiState.menuPin = pin
             kept = true
@@ -3816,10 +4675,25 @@ local function onHudTick(context)
         followInspect(findMenu())
     end
 
-    local caps = capsDown(controller)
+    local r3 = keyDown(controller, "Gamepad_RightThumbstick")
+    if r3 and uiState.r3Was ~= true then
+        if wheel ~= nil and uiState.padEntry ~= nil then
+            selectRequested = true
+        elseif wheel ~= nil or slowed then
+            uiState.padOpen = nil
+        elseif not cursorShown(controller) and not modalOpen(player) then
+            uiState.padOpen = true
+        end
+    end
+    uiState.r3Was = r3
+    if uiState.padOpen == true and modalOpen(player) then
+        uiState.padOpen = nil
+    end
+    local caps = capsDown(controller) or uiState.padOpen == true
     if caps then
         blockJump(player, controller)
     end
+    advanceMenuWarm(hud, player, controller)
     if caps and wheel == nil and not slowed and not cursorShown(controller) and not modalOpen(player) then
         openWheel(hud, player, controller)
     elseif not caps and (wheel ~= nil or slowed) then
@@ -3853,6 +4727,11 @@ local function restoreIfSlow(context)
     uiState.menuPinned = nil
     uiState.pinnedAddress = nil
     uiState.hiddenMenu = nil
+    uiState.prep = nil
+    uiState.menuWarm = nil
+    uiState.menuWarmTicks = nil
+    uiState.padOpen = nil
+    hideWheelLoading()
     uiState.cursorGuard = nil
     uiState.cursorCenter = nil
     pcall(function()
@@ -3914,6 +4793,10 @@ local function onInspectOpen(context, itemWrapper)
             menu = lastMenu
         end
     end
+    -- Pad panel is opened with R3 and must not be replaced by the mouse inspect panel.
+    if panel ~= nil and panel.pad == true then
+        return
+    end
     if isWeapon(item) and valid(menu) then
         panelHiddenFor = nil
         showPanel(menu, item)
@@ -3921,6 +4804,13 @@ local function onInspectOpen(context, itemWrapper)
 end
 
 local function onInspectClose()
+    -- A/Confirm in the inventory often opens and closes the game inspect briefly;
+    -- that must not tear down the gamepad mod menu.
+    if panel ~= nil and panel.pad == true then
+        actionWasOpen = false
+        inspectHadItem = false
+        return
+    end
     if panel ~= nil and valid(panel.item) then
         panelHiddenFor = itemKey(panel.item)
     elseif panelRequest ~= nil and valid(panelRequest.item) then
@@ -3932,6 +4822,94 @@ local function onInspectClose()
     destroyPanel()
 end
 
+local function eventHandled()
+    local ui = lib("/Script/UMG.Default__WidgetBlueprintLibrary")
+    if ui == nil then
+        return nil
+    end
+    local reply = nil
+    pcall(function()
+        reply = ui:Handled()
+    end)
+    return reply
+end
+
+local function onMenuKey(context, _, keyEvent)
+    local menu = objectOf(context)
+    local name = nil
+    local ok, why = pcall(function()
+        local input = lib("/Script/Engine.Default__KismetInputLibrary")
+        name = input:GetKey(keyEvent:get()).KeyName:ToString()
+    end)
+    if (uiState.menuKeyLogs or 0) < 40 then
+        uiState.menuKeyLogs = (uiState.menuKeyLogs or 0) + 1
+        log("menu key " .. tostring(name) .. (ok and "" or (" " .. tostring(why)))
+            .. (panel ~= nil and panel.pad == true and " pad" or ""))
+    end
+    if type(name) ~= "string" then
+        return nil
+    end
+    local now = os.clock()
+    local function take()
+        uiState.padBackAt = now
+        return eventHandled()
+    end
+    if name == "Gamepad_RightThumbstick" then
+        if panel ~= nil and panel.pad == true then
+            destroyPanel()
+            return take()
+        end
+        local item, source = nil, "SelectedItem"
+        pcall(function()
+            item = menu.SelectedItem
+        end)
+        if not isWeapon(item) then
+            source = "SelectedIndex"
+            item = nil
+            pcall(function()
+                local want = menu.SelectedIndex
+                local index = 0
+                menu.InventoryEntries:ForEach(function(_, element)
+                    if index == want then
+                        item = element:get().Item
+                    end
+                    index = index + 1
+                end)
+            end)
+        end
+        if isWeapon(item) then
+            log("pad panel for " .. displayName(item) .. " via " .. source)
+            panelRequest = nil
+            showPanel(menu, item, true)
+        else
+            log("pad panel: no weapon selected")
+        end
+        return take()
+    end
+    if panel == nil or panel.pad ~= true then
+        return nil
+    end
+    -- Navigation + confirm only. Closing the pad panel is R3 alone; B/O/Nintendo-B
+    -- are left to the game (they close the whole inventory — accepted behaviour).
+    -- Switch confirm is Right (A); Xbox/PS confirm is Bottom (A / Cross).
+    if name == "Gamepad_DPad_Up" or name == "Gamepad_LeftStick_Up" then
+        panel.navStep, panel.navAt = -1, now + 0.03
+        return take()
+    elseif name == "Gamepad_DPad_Down" or name == "Gamepad_LeftStick_Down" then
+        panel.navStep, panel.navAt = 1, now + 0.03
+        return take()
+    elseif name == padConfirmKey() then
+        if panel.aStart == nil then
+            panel.aStart = now
+            panel.aFired = nil
+            log("pad panel confirm on row " .. tostring(panel.padIndex) .. " style " .. padStyleName())
+        end
+        panel.aLast = now
+        return take()
+    end
+    return nil
+end
+
 local function bindHooks()
     bind("/Game/UI/HUD/FS_PlayerHUD.FS_PlayerHUD_C:Tick", onHudTick, function()
         if uiState.cursorHold ~= true or uiState.cursorPixels == nil or wheel == nil then
@@ -3941,11 +4919,40 @@ local function bindHooks()
         if not valid(controller) then
             return
         end
+        local spot = uiState.cursorTargetPx or uiState.cursorPixels
         pcall(function()
-            controller:SetMouseLocation(uiState.cursorPixels.X, uiState.cursorPixels.Y)
+            controller:SetMouseLocation(spot.X, spot.Y)
         end)
     end)
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:Tick", onMenuTick)
+    do
+        local path = "/Game/UI/Menus/GameMenu.GameMenu_C:OnPreviewKeyDown"
+        if not bound[path] and valid(StaticFindObject("/Game/UI/Menus/GameMenu.GameMenu_C")) then
+            local ok, err = pcall(function()
+                RegisterHook(path, function(...)
+                    local ran, result = pcall(onMenuKey, ...)
+                    if not ran then
+                        log(path .. " " .. tostring(result))
+                        uiState.menuKeyReply = nil
+                        return
+                    end
+                    uiState.menuKeyReply = result
+                end, function()
+                    local reply = uiState.menuKeyReply
+                    uiState.menuKeyReply = nil
+                    if reply ~= nil then
+                        return reply
+                    end
+                end)
+            end)
+            bound[path] = true
+            if ok then
+                log("hooked " .. path)
+            else
+                log("hook failed " .. path .. " " .. tostring(err))
+            end
+        end
+    end
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:OpenEquipItemMenu", onOpenEquip)
     bind("/Game/UI/Menus/GameMenu.GameMenu_C:CloseItemActionMenu", onInspectClose)
     bind("/Game/UI/Widgets/FS_InspectItem.FS_InspectItem_C:OpenForItem", onInspectOpen)

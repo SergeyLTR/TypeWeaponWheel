@@ -31,6 +31,7 @@ layer_empty=На этом слое пусто
 layer_pending=Слой назначен. Откройте инвентарь и снова удерживайте %s
 equip_failed=Не удалось экипировать
 layers_bad=укажите количество слоев от 1 до 4
+wheel_loading=Колесо готовится
 
 [en]
 sword=Swords
@@ -60,6 +61,7 @@ layer_empty=This layer is empty
 layer_pending=Layer assigned. Open the inventory and hold %s again
 equip_failed=Could not equip
 layers_bad=set the layer count from 1 to 4
+wheel_loading=Preparing the wheel
 
 [de]
 sword=Schwerter
@@ -89,6 +91,7 @@ layer_empty=Auf dieser Ebene ist nichts
 layer_pending=Ebene zugewiesen. Öffne das Inventar und halte erneut %s
 equip_failed=Ausrüsten nicht möglich
 layers_bad=gib die Anzahl der Ebenen von 1 bis 4 an
+wheel_loading=Rad wird vorbereitet
 
 [fr]
 sword=Épées
@@ -118,6 +121,7 @@ layer_empty=Cette couche est vide
 layer_pending=Couche assignée. Ouvrez l'inventaire et maintenez de nouveau %s
 equip_failed=Impossible d'équiper
 layers_bad=indiquez un nombre de couches de 1 à 4
+wheel_loading=Préparation de la roue
 
 [es-419]
 sword=Espadas
@@ -147,6 +151,7 @@ layer_empty=Esta capa está vacía
 layer_pending=Capa asignada. Abre el inventario y mantén %s otra vez
 equip_failed=No se pudo equipar
 layers_bad=indica una cantidad de capas del 1 al 4
+wheel_loading=Preparando la rueda
 
 [ja]
 sword=剣
@@ -176,6 +181,7 @@ layer_empty=この層は空です
 layer_pending=層を割り当てました。インベントリを開いて、もう一度 %s を押し続けてください
 equip_failed=装備できませんでした
 layers_bad=層の数は 1 から 4 で指定してください
+wheel_loading=ホイールを準備しています
 
 [pt-BR]
 sword=Espadas
@@ -205,6 +211,7 @@ layer_empty=Esta camada está vazia
 layer_pending=Camada definida. Abra o inventário e segure %s de novo
 equip_failed=Não foi possível equipar
 layers_bad=informe a quantidade de camadas de 1 a 4
+wheel_loading=Preparando a roda
 
 [zh-Hans]
 sword=剑
@@ -234,3 +241,4 @@ layer_empty=这一层是空的
 layer_pending=已指定层。打开背包后再按住 %s
 equip_failed=无法装备
 layers_bad=请将层数设为 1 到 4
+wheel_loading=正在准备轮盘
